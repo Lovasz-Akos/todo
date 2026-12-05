@@ -6,6 +6,7 @@ import type {
   ImportPayload,
   ImportResult,
   List,
+  MyDaySuggestions,
   SortBy,
   Step,
   Task,
@@ -62,6 +63,8 @@ function toTask(r: Row): Task {
     completedAt: r.completed_at,
     createdAt: r.created_at,
     position: r.position,
+    myDay: r.my_day,
+    myDayAt: r.my_day_at,
     stepsTotal: r.steps_total ?? 0,
     stepsDone: r.steps_done ?? 0,
   };
@@ -149,7 +152,7 @@ export class Repo {
     return this.getSettings(userId);
   }
 
-  getState(userId: number): AppState {
+  getState(userId: number, today: string | null): AppState {
     const groups = this.all('SELECT * FROM groups WHERE owner_id = ? ORDER BY position, id', userId).map(toGroup);
     const lists = this.all(
       `SELECT l.*, (SELECT count(*) FROM tasks t WHERE t.list_id = l.id AND t.completed = 0) AS open_count
@@ -157,7 +160,42 @@ export class Repo {
       userId,
       userId,
     ).map(toList);
-    return { groups, lists };
+    const { n } = this.one(
+      `SELECT count(*) AS n FROM tasks t JOIN lists l ON l.id = t.list_id WHERE t.my_day = ? AND t.completed = 0 AND ${CAN_ACCESS_LIST}`,
+      today,
+      userId,
+      userId,
+    )!;
+    return { groups, lists, myDayCount: n };
+  }
+
+  myDayTasks(userId: number, today: string): Task[] {
+    return this.all(`${TASK_SELECT} WHERE t.my_day = ? AND ${CAN_ACCESS_LIST} ORDER BY t.my_day_at DESC, t.id DESC`, today, userId, userId).map(
+      toTask,
+    );
+  }
+
+  myDaySuggestions(userId: number, today: string): MyDaySuggestions {
+    const open = `t.completed = 0 AND (t.my_day IS NULL OR t.my_day != ?) AND ${CAN_ACCESS_LIST}`;
+    const due = this.all(`${TASK_SELECT} WHERE t.due_date <= ? AND ${open} ORDER BY t.due_date, t.position`, today, today, userId, userId);
+    const upcoming = this.all(
+      `${TASK_SELECT} WHERE t.due_date > ? AND t.due_date <= date(?, '+7 days') AND ${open} ORDER BY t.due_date, t.position`,
+      today,
+      today,
+      today,
+      userId,
+      userId,
+    );
+    const leftover = this.all(
+      `${TASK_SELECT} WHERE t.my_day < ? AND (t.due_date IS NULL OR t.due_date > date(?, '+7 days')) AND ${open}
+       ORDER BY t.my_day DESC, t.my_day_at DESC LIMIT 50`,
+      today,
+      today,
+      today,
+      userId,
+      userId,
+    );
+    return { leftover: leftover.map(toTask), due: due.map(toTask), upcoming: upcoming.map(toTask) };
   }
 
   createGroup(userId: number, body: { name?: unknown }): Group {
@@ -212,7 +250,7 @@ export class Repo {
       if (!SORTS.includes(body.sortBy as SortBy)) throw new HttpError(400, 'Unknown sort');
       this.run('UPDATE lists SET sort_by = ? WHERE id = ?', body.sortBy as string, listId);
     }
-    return this.getState(userId).lists.find((l) => l.id === listId)!;
+    return this.getState(userId, null).lists.find((l) => l.id === listId)!;
   }
 
   deleteList(userId: number, listId: number): void {
@@ -263,18 +301,25 @@ export class Repo {
     ).map(toTask);
   }
 
-  createTask(userId: number, listId: number, body: { title?: unknown; important?: unknown; dueDate?: unknown }): Task {
+  createTask(
+    userId: number,
+    listId: number,
+    body: { title?: unknown; important?: unknown; dueDate?: unknown; myDay?: unknown },
+  ): Task {
     this.requireList(userId, listId);
     const title = cleanTitle(body.title);
     const dueDate = body.dueDate === undefined ? null : cleanDate(body.dueDate);
+    const myDay = body.myDay === undefined ? null : cleanDate(body.myDay);
     const { pos } = this.one('SELECT coalesce(min(position), 1) - 1 AS pos FROM tasks WHERE list_id = ?', listId)!;
     const { lastInsertRowid } = this.run(
-      'INSERT INTO tasks (list_id, created_by, title, important, due_date, position) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO tasks (list_id, created_by, title, important, due_date, my_day, my_day_at, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       listId,
       userId,
       title,
       body.important ? 1 : 0,
       dueDate,
+      myDay,
+      myDay ? now() : null,
       pos,
     );
     return toTask(this.requireTask(userId, Number(lastInsertRowid)));
@@ -289,7 +334,15 @@ export class Repo {
   updateTask(
     userId: number,
     taskId: number,
-    body: { title?: unknown; note?: unknown; important?: unknown; dueDate?: unknown; completed?: unknown; listId?: unknown },
+    body: {
+      title?: unknown;
+      note?: unknown;
+      important?: unknown;
+      dueDate?: unknown;
+      myDay?: unknown;
+      completed?: unknown;
+      listId?: unknown;
+    },
   ): TaskDetail {
     const task = this.requireTask(userId, taskId);
     const sets: string[] = [];
@@ -302,6 +355,11 @@ export class Repo {
     if (body.note !== undefined) set('note', typeof body.note === 'string' ? body.note : '');
     if (body.important !== undefined) set('important', body.important ? 1 : 0);
     if (body.dueDate !== undefined) set('due_date', cleanDate(body.dueDate));
+    if (body.myDay !== undefined) {
+      const myDay = cleanDate(body.myDay);
+      set('my_day', myDay);
+      set('my_day_at', myDay ? now() : null);
+    }
     if (body.completed !== undefined && !!body.completed !== !!task.completed) {
       set('completed', body.completed ? 1 : 0);
       set('completed_at', body.completed ? now() : null);

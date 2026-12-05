@@ -15,8 +15,10 @@ const comparators: Record<SortBy, (a: Task, b: Task) => number> = {
   created: (a, b) => b.createdAt.localeCompare(a.createdAt) || byPosition(a, b),
 };
 
-export function sortTasks(tasks: Task[], sortBy: SortBy): Task[] {
-  return [...tasks].sort(comparators[sortBy]);
+const byMyDayAdded = (a: Task, b: Task) => (b.myDayAt ?? '').localeCompare(a.myDayAt ?? '') || b.id - a.id;
+
+export function sortTasks(tasks: Task[], sortBy: SortBy | 'myday'): Task[] {
+  return [...tasks].sort(sortBy === 'myday' ? byMyDayAdded : comparators[sortBy]);
 }
 
 export function sortCompleted(tasks: Task[]): Task[] {

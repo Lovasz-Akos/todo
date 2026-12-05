@@ -1,4 +1,4 @@
-import type { AppState, Group, List, SortBy, Step, Task, TaskDetail } from '../shared/types.ts';
+import type { AppState, Group, List, MyDaySuggestions, SortBy, Step, Task, TaskDetail } from '../shared/types.ts';
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -14,7 +14,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 }
 
 export const api = {
-  state: () => request<AppState>('GET', '/api/state'),
+  state: (today: string) => request<AppState>('GET', `/api/state?today=${today}`),
 
   createGroup: (name: string) => request<Group>('POST', '/api/groups', { name }),
   updateGroup: (id: number, patch: Partial<Pick<Group, 'name' | 'collapsed'>>) => request<Group>('PATCH', `/api/groups/${id}`, patch),
@@ -29,14 +29,24 @@ export const api = {
   clearCompleted: (listId: number) => request<{ deleted: number }>('DELETE', `/api/lists/${listId}/completed`),
   important: () => request<Task[]>('GET', '/api/views/important'),
   planned: () => request<Task[]>('GET', '/api/views/planned'),
+  myDay: (today: string) => request<Task[]>('GET', `/api/views/myday?today=${today}`),
+  suggestions: (today: string) => request<MyDaySuggestions>('GET', `/api/views/myday/suggestions?today=${today}`),
   search: (q: string) => request<Task[]>('GET', `/api/search?q=${encodeURIComponent(q)}`),
 
-  createTask: (listId: number, title: string, extra: { important?: boolean; dueDate?: string } = {}) =>
+  createTask: (listId: number, title: string, extra: { important?: boolean; dueDate?: string; myDay?: string } = {}) =>
     request<Task>('POST', `/api/lists/${listId}/tasks`, { title, ...extra }),
   task: (id: number) => request<TaskDetail>('GET', `/api/tasks/${id}`),
   updateTask: (
     id: number,
-    patch: Partial<{ title: string; note: string; important: boolean; dueDate: string | null; completed: boolean; listId: number }>,
+    patch: Partial<{
+      title: string;
+      note: string;
+      important: boolean;
+      dueDate: string | null;
+      myDay: string | null;
+      completed: boolean;
+      listId: number;
+    }>,
   ) => request<TaskDetail>('PATCH', `/api/tasks/${id}`, patch),
   deleteTask: (id: number) => request<void>('DELETE', `/api/tasks/${id}`),
 

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AppState, Group, Motion, SortBy, Task, TaskDetail } from '../shared/types.ts';
+import type { AppState, Group, Motion, MyDaySuggestions, SortBy, Task, TaskDetail } from '../shared/types.ts';
 import { api } from './api.ts';
 import { Sidebar } from './Sidebar.tsx';
 import { TaskListView } from './TaskListView.tsx';
 import { DetailPanel } from './DetailPanel.tsx';
 import { parseHash, toHash, type Route, type View } from './route.ts';
-import { todayIso } from './dates.ts';
+import { formatLongDate, todayIso } from './dates.ts';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { getSettings, loadSettings } from './settings.ts';
 import { burst, confetti, playFanfare, playSound } from './effects.ts';
@@ -25,7 +25,13 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [leaving, setLeaving] = useState<ReadonlySet<number>>(new Set());
   const [entering, setEntering] = useState<number | null>(null);
+  const [today, setToday] = useState(todayIso);
+  const [suggestions, setSuggestions] = useState<MyDaySuggestions | null>(null);
+  const [myDayShowCompleted, setMyDayShowCompleted] = useState(true);
   const refreshTimer = useRef<number>(0);
+  const todayRef = useRef(today);
+  todayRef.current = today;
+  const viewKindRef = useRef<string | null>(null);
 
   const onError = useCallback((err: unknown) => {
     setError(err instanceof Error ? err.message : String(err));
@@ -33,12 +39,26 @@ export function App() {
 
   const refreshState = useCallback(() => {
     clearTimeout(refreshTimer.current);
-    refreshTimer.current = window.setTimeout(() => api.state().then(setState).catch(onError), 150);
+    refreshTimer.current = window.setTimeout(() => {
+      api.state(todayRef.current).then(setState).catch(onError);
+      if (viewKindRef.current === 'myday') api.suggestions(todayRef.current).then(setSuggestions).catch(onError);
+    }, 150);
   }, [onError]);
+
+  // My Day belongs to the local calendar day, so notice midnight passing while the app stays open.
+  useEffect(() => {
+    const check = () => setToday((cur) => (cur === todayIso() ? cur : todayIso()));
+    const timer = setInterval(check, 60_000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
 
   useEffect(() => {
     loadSettings();
-    api.state().then(setState).catch(onError);
+    api.state(todayRef.current).then(setState).catch(onError);
     const onHash = () => setRoute(parseHash(location.hash));
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -52,16 +72,28 @@ export function App() {
     setRoute(parseHash(hash));
   }, []);
 
-  const view: View | null = route.view ?? (state?.lists[0] ? { kind: 'list', listId: state.lists[0].id } : null);
-  const list = view?.kind === 'list' ? (state?.lists.find((l) => l.id === view.listId) ?? null) : null;
-  const viewKey = JSON.stringify(view);
+  const view: View = route.view ?? { kind: 'myday' };
+  const list = view.kind === 'list' ? (state?.lists.find((l) => l.id === view.listId) ?? null) : null;
+  const viewKey = JSON.stringify(view) + (view.kind === 'myday' ? today : '');
+  viewKindRef.current = view.kind;
 
   useEffect(() => {
-    if (!view) return;
+    refreshState();
+  }, [today]);
+
+  useEffect(() => {
     let cancelled = false;
     setTasks(null);
+    setSuggestions(null);
+    if (view.kind === 'myday')
+      api
+        .suggestions(today)
+        .then((s) => !cancelled && setSuggestions(s))
+        .catch(onError);
     const load =
-      view.kind === 'list'
+      view.kind === 'myday'
+        ? api.myDay(today)
+        : view.kind === 'list'
         ? api.listTasks(view.listId)
         : view.kind === 'important'
           ? api.important()
@@ -101,7 +133,11 @@ export function App() {
       setTasks((cur) => {
         if (!cur) return cur;
         const { steps: _steps, ...task } = updated as TaskDetail;
-        if (view?.kind === 'list' && task.listId !== view.listId) return cur.filter((t) => t.id !== task.id);
+        if (view.kind === 'list' && task.listId !== view.listId) return cur.filter((t) => t.id !== task.id);
+        if (view.kind === 'myday') {
+          if (task.myDay !== todayRef.current) return cur.filter((t) => t.id !== task.id);
+          if (!cur.some((t) => t.id === task.id)) return [task, ...cur];
+        }
         return cur.map((t) => (t.id === task.id ? task : t));
       });
       refreshState();
@@ -113,7 +149,8 @@ export function App() {
     const settings = getSettings();
     playSound();
     if (settings.motion === 'fancy' && origin) burst(origin.left + origin.width / 2, origin.top + origin.height / 2);
-    const clearedList = view?.kind === 'list' && !tasks?.some((t) => !t.completed && t.id !== task.id);
+    const clearedList =
+      (view.kind === 'list' || view.kind === 'myday') && !tasks?.some((t) => !t.completed && t.id !== task.id);
     if (clearedList && settings.confetti) {
       setTimeout(() => {
         confetti();
@@ -124,7 +161,7 @@ export function App() {
 
   const quickUpdate = (task: Task, patch: { completed?: boolean; important?: boolean }, origin?: DOMRect) => {
     const completing = patch.completed === true;
-    const dropsOut = completing && view?.kind !== 'search';
+    const dropsOut = completing && view.kind !== 'search';
     const delay = dropsOut ? LEAVE_MS[getSettings().motion] : 0;
     if (completing) celebrate(task, origin);
     setRowEdit({ ...task, ...patch });
@@ -132,7 +169,8 @@ export function App() {
     else setTasks((cur) => cur?.map((t) => (t.id === task.id ? { ...t, ...patch } : t)) ?? cur);
     Promise.all([api.updateTask(task.id, patch), wait(delay)])
       .then(([updated]) => {
-        if (dropsOut && view?.kind !== 'list') setTasks((cur) => cur?.filter((t) => t.id !== updated.id) ?? cur);
+        if (dropsOut && view.kind !== 'list' && view.kind !== 'myday')
+          setTasks((cur) => cur?.filter((t) => t.id !== updated.id) ?? cur);
         patchTask(updated);
       })
       .catch(onError)
@@ -144,6 +182,25 @@ export function App() {
             return next;
           });
       });
+  };
+
+  const addToMyDay = (task: Task) => {
+    api
+      .updateTask(task.id, { myDay: today })
+      .then((updated) => {
+        setSuggestions(
+          (s) =>
+            s && {
+              leftover: s.leftover.filter((t) => t.id !== task.id),
+              due: s.due.filter((t) => t.id !== task.id),
+              upcoming: s.upcoming.filter((t) => t.id !== task.id),
+            },
+        );
+        setEntering(task.id);
+        setTimeout(() => setEntering((id) => (id === task.id ? null : id)), 400);
+        patchTask(updated);
+      })
+      .catch(onError);
   };
 
   const clearCompleted = () => {
@@ -167,22 +224,28 @@ export function App() {
 
   const defaultList = state.lists[0];
   const title =
-    view?.kind === 'list'
-      ? (list?.name ?? 'List not found')
-      : view?.kind === 'important'
-        ? 'Important'
-        : view?.kind === 'planned'
-          ? 'Planned'
-          : view?.kind === 'search'
-            ? `Searching for “${view.q}”`
-            : 'No lists yet';
-  const sortBy: SortBy = list ? list.sortBy : view?.kind === 'planned' ? 'due' : 'manual';
+    view.kind === 'myday'
+      ? 'My Day'
+      : view.kind === 'list'
+        ? (list?.name ?? 'List not found')
+        : view.kind === 'important'
+          ? 'Important'
+          : view.kind === 'planned'
+            ? 'Planned'
+            : `Searching for “${view.q}”`;
+  const sortBy: SortBy | 'myday' = list ? list.sortBy : view.kind === 'myday' ? 'myday' : view.kind === 'planned' ? 'due' : 'manual';
 
   const quickAdd = (value: string) => {
-    const targetId = view?.kind === 'list' ? view.listId : defaultList?.id;
+    const targetId = view.kind === 'list' ? view.listId : defaultList?.id;
     if (!targetId) return;
     const extra =
-      view?.kind === 'important' ? { important: true } : view?.kind === 'planned' ? { dueDate: todayIso() } : {};
+      view.kind === 'myday'
+        ? { myDay: today }
+        : view.kind === 'important'
+          ? { important: true }
+          : view.kind === 'planned'
+            ? { dueDate: today }
+            : {};
     api
       .createTask(targetId, value, extra)
       .then((task) => {
@@ -216,7 +279,7 @@ export function App() {
     <div className={`app${panelOpen ? ' panel-open' : ''}${drawerOpen ? ' drawer-open' : ''}`}>
       <Sidebar
         state={state}
-        view={view ?? { kind: 'important' }}
+        view={view}
         onNavigate={go}
         onToggleGroup={toggleGroup}
         onCreateList={(name) =>
@@ -243,26 +306,42 @@ export function App() {
 
       <TaskListView
         title={title}
+        subtitle={view.kind === 'myday' ? formatLongDate(today) : undefined}
         list={list}
         groups={state.groups}
-        tasks={view ? tasks : []}
+        tasks={tasks}
         sortBy={sortBy}
-        showListNames={view?.kind !== 'list'}
+        today={today}
+        groupCompleted={view.kind === 'list' || view.kind === 'myday'}
+        completedOpen={list ? list.showCompleted : myDayShowCompleted}
+        suggestions={view.kind === 'myday' ? suggestions : null}
+        showListNames={view.kind !== 'list'}
         listNames={listNames}
         selectedId={route.taskId}
         leaving={leaving}
         entering={entering}
-        canAdd={!!(list ?? (view && view.kind !== 'search' && defaultList))}
+        canAdd={!!(list ?? (view.kind !== 'search' && defaultList))}
         emptyText={
-          view?.kind === 'search' ? 'No matching tasks' : view?.kind === 'list' ? 'No tasks yet. Add one above.' : 'Nothing here'
+          view.kind === 'myday'
+            ? 'A fresh day. Add a task, or pick some from the suggestions.'
+            : view.kind === 'search'
+              ? 'No matching tasks'
+              : view.kind === 'list'
+                ? 'No tasks yet. Add one above.'
+                : 'Nothing here'
         }
+        allDoneText={view.kind === 'myday' ? 'Everything planned for today is done.' : 'Every task in this list is complete.'}
         onMenu={() => setDrawerOpen(true)}
         onOpen={(task) => navigate({ view: route.view ?? view, taskId: task.id }, panelOpen)}
         onToggle={(task, origin) => quickUpdate(task, { completed: !task.completed }, origin)}
         onStar={(task) => quickUpdate(task, { important: !task.important })}
         onQuickAdd={quickAdd}
         onUpdateList={updateList}
-        onClearCompleted={clearCompleted}
+        onToggleCompleted={() =>
+          list ? updateList({ showCompleted: !list.showCompleted }) : setMyDayShowCompleted((open) => !open)
+        }
+        onClearCompleted={list ? clearCompleted : null}
+        onAddToMyDay={addToMyDay}
         onDeleteList={() => {
           if (!list) return;
           if (!confirm(`Delete the list "${list.name}" and all ${list.openCount} open tasks in it? This can't be undone.`)) return;
@@ -281,6 +360,7 @@ export function App() {
           key={route.taskId}
           taskId={route.taskId}
           external={rowEdit}
+          today={today}
           lists={state.lists}
           onChanged={patchTask}
           onCelebrate={celebrate}

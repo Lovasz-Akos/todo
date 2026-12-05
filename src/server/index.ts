@@ -29,7 +29,14 @@ app.setErrorHandler((err, _req, reply) => {
 });
 
 app.get('/api/health', { logLevel: 'warn' }, async () => ({ ok: true }));
-app.get('/api/state', async () => repo.getState(USER_ID));
+type TodayQuery = { Querystring: { today?: string } };
+// The client's local date, so the day rolls over at the user's midnight rather than the server's.
+const today = (q: { today?: string }) => {
+  if (!q.today || !/^\d{4}-\d{2}-\d{2}$/.test(q.today)) throw new HttpError(400, 'today=YYYY-MM-DD is required');
+  return q.today;
+};
+
+app.get<TodayQuery>('/api/state', async (req) => repo.getState(USER_ID, req.query.today ?? null));
 app.get('/api/settings', async () => repo.getSettings(USER_ID));
 app.put<{ Body: unknown }>('/api/settings', async (req) => repo.saveSettings(USER_ID, req.body));
 
@@ -52,6 +59,8 @@ app.delete<{ Params: IdParams }>('/api/lists/:id/completed', async (req) => repo
 
 app.get('/api/views/important', async () => repo.importantTasks(USER_ID));
 app.get('/api/views/planned', async () => repo.plannedTasks(USER_ID));
+app.get<TodayQuery>('/api/views/myday', async (req) => repo.myDayTasks(USER_ID, today(req.query)));
+app.get<TodayQuery>('/api/views/myday/suggestions', async (req) => repo.myDaySuggestions(USER_ID, today(req.query)));
 app.get<{ Querystring: { q?: string } }>('/api/search', async (req) => repo.searchTasks(USER_ID, req.query.q ?? ''));
 
 app.get<{ Params: IdParams }>('/api/tasks/:id', async (req) => repo.getTask(USER_ID, id(req.params)));

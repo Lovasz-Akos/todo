@@ -42,6 +42,8 @@ export interface Task {
   completedAt: string | null;
   createdAt: string;
   position: number;
+  myDay: string | null;
+  myDayAt: string | null;
   stepsTotal: number;
   stepsDone: number;
 }
@@ -61,6 +63,13 @@ export interface TaskDetail extends Task {
 export interface AppState {
   groups: Group[];
   lists: List[];
+  myDayCount: number;
+}
+
+export interface MyDaySuggestions {
+  leftover: Task[];
+  due: Task[];
+  upcoming: Task[];
 }
 
 export interface ImportStep {

@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type TextareaHTMLAttribut
 import type { List, Step, Task, TaskDetail } from '../shared/types.ts';
 import { api } from './api.ts';
 import { playSound } from './effects.ts';
-import { CalendarIcon, CheckIcon, CloseIcon, ListIcon, PlusIcon, StarIcon, TrashIcon } from './icons.tsx';
+import { CalendarIcon, CheckIcon, CloseIcon, ListIcon, PlusIcon, StarIcon, SunIcon, TrashIcon } from './icons.tsx';
 import { formatCreated, formatDue, todayIso } from './dates.ts';
 
 interface Props {
   taskId: number;
   external: Task | null;
+  today: string;
   lists: List[];
   onChanged: (task: TaskDetail) => void;
   onDeleted: (taskId: number) => void;
@@ -30,7 +31,7 @@ function AutoTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement> & { min
   return <textarea ref={ref} rows={minRows} {...rest} />;
 }
 
-export function DetailPanel({ taskId, external, lists, onChanged, onDeleted, onCelebrate, onClose, onError }: Props) {
+export function DetailPanel({ taskId, external, today, lists, onChanged, onDeleted, onCelebrate, onClose, onError }: Props) {
   const [task, setTask] = useState<TaskDetail | null>(null);
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
@@ -208,6 +209,29 @@ export function DetailPanel({ taskId, external, lists, onChanged, onDeleted, onC
               aria-label="Add step"
             />
           </form>
+        </section>
+
+        <section className="detail-card myday-card">
+          {task.myDay === today ? (
+            <div className="field myday-field on">
+              <SunIcon />
+              <span className="field-label">Added to My Day</span>
+              <button
+                type="button"
+                className="icon-btn subtle"
+                aria-label="Remove from My Day"
+                title="Remove from My Day"
+                onClick={() => update({ myDay: null })}
+              >
+                <CloseIcon size={16} />
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="field myday-field" onClick={() => update({ myDay: today })}>
+              <SunIcon />
+              <span className="field-label">Add to My Day</span>
+            </button>
+          )}
         </section>
 
         <section className="detail-card fields">

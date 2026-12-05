@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Task } from '../shared/types.ts';
-import { CalendarIcon, CheckIcon, NoteIcon, StarIcon } from './icons.tsx';
+import { CalendarIcon, CheckIcon, NoteIcon, StarIcon, SunIcon } from './icons.tsx';
 import { formatDue } from './dates.ts';
 
 interface Props {
@@ -8,16 +8,22 @@ interface Props {
   selected: boolean;
   leaving: boolean;
   entering: boolean;
+  inMyDay: boolean;
   listName?: string;
   onOpen: () => void;
   onToggle: (origin: DOMRect) => void;
   onStar: () => void;
 }
 
-export function TaskRow({ task, selected, leaving, entering, listName, onOpen, onToggle, onStar }: Props) {
+export function TaskRow({ task, selected, leaving, entering, inMyDay, listName, onOpen, onToggle, onStar }: Props) {
   const [starPop, setStarPop] = useState(false);
   const due = task.dueDate ? formatDue(task.dueDate) : null;
   const meta = [
+    inMyDay && (
+      <span key="myday" className="meta-myday">
+        <SunIcon size={13} /> My Day
+      </span>
+    ),
     listName && <span key="list">{listName}</span>,
     task.stepsTotal > 0 && <span key="steps">{task.stepsDone} of {task.stepsTotal}</span>,
     due && (

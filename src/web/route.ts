@@ -1,4 +1,5 @@
 export type View =
+  | { kind: 'myday' }
   | { kind: 'list'; listId: number }
   | { kind: 'important' }
   | { kind: 'planned' }
@@ -16,6 +17,7 @@ export function parseHash(hash: string): Route {
   const head = taskIndex >= 0 ? parts.slice(0, taskIndex) : parts;
   let view: View | null = null;
   if (head[0] === 'list' && Number(head[1])) view = { kind: 'list', listId: Number(head[1]) };
+  else if (head[0] === 'myday') view = { kind: 'myday' };
   else if (head[0] === 'important') view = { kind: 'important' };
   else if (head[0] === 'planned') view = { kind: 'planned' };
   else if (head[0] === 'search' && head[1]) view = { kind: 'search', q: head[1] };

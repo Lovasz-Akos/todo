@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Group, List, SortBy, Task } from '../shared/types.ts';
+import type { Group, List, MyDaySuggestions, SortBy, Task } from '../shared/types.ts';
 import { TaskRow } from './TaskRow.tsx';
 import { SORT_LABELS, sortCompleted, sortTasks } from './sort.ts';
-import { CheckIcon, ChevronIcon, DotsIcon, MenuIcon, PlusIcon } from './icons.tsx';
+import { CheckIcon, ChevronIcon, DotsIcon, MenuIcon, PlusIcon, SunIcon } from './icons.tsx';
+import { formatDue } from './dates.ts';
 
 interface Props {
   title: string;
+  subtitle?: string;
   list: List | null;
   groups: Group[];
   tasks: Task[] | null;
-  sortBy: SortBy;
+  sortBy: SortBy | 'myday';
+  today: string;
+  groupCompleted: boolean;
+  completedOpen: boolean;
+  suggestions: MyDaySuggestions | null;
   showListNames: boolean;
   listNames: Map<number, string>;
   selectedId: number | null;
@@ -17,6 +23,7 @@ interface Props {
   entering: number | null;
   canAdd: boolean;
   emptyText: string;
+  allDoneText: string;
   onMenu: () => void;
   onOpen: (task: Task) => void;
   onToggle: (task: Task, origin: DOMRect) => void;
@@ -24,7 +31,9 @@ interface Props {
   onQuickAdd: (title: string) => void;
   onUpdateList: (patch: Partial<{ name: string; groupId: number | null; showCompleted: boolean; sortBy: SortBy }>) => void;
   onDeleteList: () => void;
-  onClearCompleted: () => void;
+  onToggleCompleted: () => void;
+  onClearCompleted: (() => void) | null;
+  onAddToMyDay: (task: Task) => void;
 }
 
 export function TaskListView(props: Props) {
@@ -33,6 +42,7 @@ export function TaskListView(props: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(title);
+  const [suggestOpen, setSuggestOpen] = useState<boolean | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -50,9 +60,14 @@ export function TaskListView(props: Props) {
     return () => document.removeEventListener('pointerdown', close);
   }, [menuOpen]);
 
+  const grouped = props.groupCompleted;
   const open = sortTasks((tasks ?? []).filter((t) => !t.completed), sortBy);
-  const completed = list ? sortCompleted((tasks ?? []).filter((t) => t.completed)) : [];
-  const inline = list ? open : sortTasks(tasks ?? [], sortBy);
+  const completed = grouped ? sortCompleted((tasks ?? []).filter((t) => t.completed)) : [];
+  const inline = grouped ? open : sortTasks(tasks ?? [], sortBy);
+  const suggestionCount = props.suggestions
+    ? props.suggestions.leftover.length + props.suggestions.due.length + props.suggestions.upcoming.length
+    : 0;
+  const showSuggestions = !!props.suggestions && (suggestOpen ?? (tasks !== null && open.length === 0));
 
   const row = (task: Task) => (
     <TaskRow
@@ -61,6 +76,7 @@ export function TaskListView(props: Props) {
       selected={task.id === selectedId}
       leaving={props.leaving.has(task.id)}
       entering={task.id === props.entering}
+      inMyDay={sortBy !== 'myday' && task.myDay === props.today && !task.completed}
       listName={showListNames ? listNames.get(task.listId) : undefined}
       onOpen={() => props.onOpen(task)}
       onToggle={(origin) => props.onToggle(task, origin)}
@@ -98,12 +114,27 @@ export function TaskListView(props: Props) {
             }}
           />
         ) : (
-          <h1 className="list-title">{title}</h1>
+          <div className="list-heading">
+            <h1 className="list-title">{title}</h1>
+            {props.subtitle && <div className="list-subtitle">{props.subtitle}</div>}
+          </div>
+        )}
+        {props.suggestions && (
+          <button
+            type="button"
+            className={`suggest-btn${showSuggestions ? ' on' : ''}`}
+            aria-expanded={showSuggestions}
+            onClick={() => setSuggestOpen(!showSuggestions)}
+          >
+            <SunIcon size={17} />
+            Suggestions
+            {suggestionCount > 0 && <span className="suggest-count">{suggestionCount}</span>}
+          </button>
         )}
         {list && (
           <div className="list-menu" ref={menuRef}>
             <span className="sort-badge" title="Sort order">
-              {sortBy !== 'manual' && SORT_LABELS[sortBy]}
+              {sortBy !== 'manual' && sortBy !== 'myday' && SORT_LABELS[sortBy]}
             </span>
             <button
               type="button"
@@ -154,7 +185,7 @@ export function TaskListView(props: Props) {
                   disabled={completed.length === 0}
                   onClick={() => {
                     setMenuOpen(false);
-                    props.onClearCompleted();
+                    props.onClearCompleted?.();
                   }}
                 >
                   <span className="menu-mark" />
@@ -232,37 +263,106 @@ export function TaskListView(props: Props) {
           <>
             <ul className="task-list">{inline.map(row)}</ul>
             {inline.length === 0 && completed.length === 0 && <div className="empty">{props.emptyText}</div>}
-            {list && inline.length === 0 && completed.length > 0 && (
+            {grouped && inline.length === 0 && completed.length > 0 && (
               <div className="all-done">
                 <span className="all-done-badge">
                   <CheckIcon size={30} />
                 </span>
                 <strong>All done</strong>
-                <span>Every task in this list is complete.</span>
+                <span>{props.allDoneText}</span>
               </div>
             )}
-            {list && completed.length > 0 && (
+            {grouped && completed.length > 0 && (
               <section className="completed-section">
                 <div className="completed-bar">
                   <button
                     type="button"
-                    className={`completed-toggle${list.showCompleted ? ' open' : ''}`}
-                    aria-expanded={list.showCompleted}
-                    onClick={() => props.onUpdateList({ showCompleted: !list.showCompleted })}
+                    className={`completed-toggle${props.completedOpen ? ' open' : ''}`}
+                    aria-expanded={props.completedOpen}
+                    onClick={props.onToggleCompleted}
                   >
                     <ChevronIcon />
                     Completed <span className="completed-count">{completed.length}</span>
                   </button>
-                  <button type="button" className="clear-btn" onClick={props.onClearCompleted}>
-                    Clear
-                  </button>
+                  {props.onClearCompleted && (
+                    <button type="button" className="clear-btn" onClick={props.onClearCompleted}>
+                      Clear
+                    </button>
+                  )}
                 </div>
-                {list.showCompleted && <ul className="task-list">{completed.map(row)}</ul>}
+                {props.completedOpen && <ul className="task-list">{completed.map(row)}</ul>}
               </section>
+            )}
+            {showSuggestions && props.suggestions && (
+              <Suggestions
+                suggestions={props.suggestions}
+                listNames={listNames}
+                onOpen={props.onOpen}
+                onAdd={props.onAddToMyDay}
+              />
             )}
           </>
         )}
       </div>
     </main>
+  );
+}
+
+function Suggestions({
+  suggestions,
+  listNames,
+  onOpen,
+  onAdd,
+}: {
+  suggestions: MyDaySuggestions;
+  listNames: Map<number, string>;
+  onOpen: (task: Task) => void;
+  onAdd: (task: Task) => void;
+}) {
+  const sections: [string, Task[]][] = [
+    ['Due today or overdue', suggestions.due],
+    ['Left over from earlier days', suggestions.leftover],
+    ['Coming up this week', suggestions.upcoming],
+  ];
+  const any = sections.some(([, tasks]) => tasks.length > 0);
+  return (
+    <section className="suggestions" aria-label="Suggestions for My Day">
+      {!any && <div className="empty">No suggestions right now. Add tasks from any list with the sun button in their details.</div>}
+      {sections
+        .filter(([, tasks]) => tasks.length > 0)
+        .map(([heading, tasks]) => (
+          <div key={heading} className="suggest-group">
+            <h2 className="suggest-heading">{heading}</h2>
+            <ul className="task-list">
+              {tasks.map((task) => {
+                const due = task.dueDate ? formatDue(task.dueDate) : null;
+                return (
+                  <li key={task.id} className="task-row suggest-row" onClick={() => onOpen(task)}>
+                    <div className="task-body">
+                      <div className="task-title">{task.title}</div>
+                      <div className="task-meta">
+                        <span>{listNames.get(task.listId)}</span>
+                        {due && <span className={due.overdue ? 'overdue' : undefined}>{due.label}</span>}
+                        {task.myDay && !due && <span>In My Day {formatDue(task.myDay).label.toLowerCase()}</span>}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="add-hit"
+                      aria-label={`Add "${task.title}" to My Day`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onAdd(task);
+                      }}
+                    >
+                      <PlusIcon />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+    </section>
   );
 }

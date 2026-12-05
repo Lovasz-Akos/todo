@@ -82,6 +82,12 @@ const migrations: string[] = [
   `
   ALTER TABLE users ADD COLUMN settings TEXT NOT NULL DEFAULT '{}';
   `,
+  `
+  -- my_day is the local date (YYYY-MM-DD) the task was put in My Day; it drops out on its own the next day.
+  ALTER TABLE tasks ADD COLUMN my_day TEXT;
+  ALTER TABLE tasks ADD COLUMN my_day_at TEXT;
+  CREATE INDEX tasks_my_day ON tasks(my_day) WHERE my_day IS NOT NULL;
+  `,
 ];
 
 export type Db = DatabaseSync;

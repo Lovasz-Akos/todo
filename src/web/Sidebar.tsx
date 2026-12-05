@@ -1,7 +1,19 @@
 import { useState } from 'react';
 import type { AppState, Group, List } from '../shared/types.ts';
 import type { View } from './route.ts';
-import { CalendarIcon, ChevronIcon, DotsIcon, FolderIcon, GearIcon, ListIcon, PlusIcon, SearchIcon, StarIcon, TrashIcon } from './icons.tsx';
+import {
+  CalendarIcon,
+  ChevronIcon,
+  DotsIcon,
+  FolderIcon,
+  GearIcon,
+  ListIcon,
+  PlusIcon,
+  SearchIcon,
+  StarIcon,
+  SunIcon,
+  TrashIcon,
+} from './icons.tsx';
 
 function GroupRename({ group, onDone, onDelete }: { group: Group; onDone: (name: string) => void; onDelete: () => void }) {
   const [name, setName] = useState(group.name);
@@ -98,6 +110,17 @@ export function Sidebar(props: Props) {
       </form>
 
       <ul className="nav-list">
+        <li>
+          <button
+            type="button"
+            className={`nav-item${isActive({ kind: 'myday' }) ? ' active' : ''}`}
+            onClick={() => onNavigate({ kind: 'myday' })}
+          >
+            <SunIcon />
+            <span className="nav-label">My Day</span>
+            {state.myDayCount > 0 && <span className="nav-count">{state.myDayCount}</span>}
+          </button>
+        </li>
         <li>
           <button
             type="button"
