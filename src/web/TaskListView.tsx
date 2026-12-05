@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Group, List, SortBy, Task } from '../shared/types.ts';
 import { TaskRow } from './TaskRow.tsx';
 import { SORT_LABELS, sortCompleted, sortTasks } from './sort.ts';
-import { ChevronIcon, DotsIcon, MenuIcon, PlusIcon } from './icons.tsx';
+import { CheckIcon, ChevronIcon, DotsIcon, MenuIcon, PlusIcon } from './icons.tsx';
 
 interface Props {
   title: string;
@@ -13,15 +13,18 @@ interface Props {
   showListNames: boolean;
   listNames: Map<number, string>;
   selectedId: number | null;
+  leaving: ReadonlySet<number>;
+  entering: number | null;
   canAdd: boolean;
   emptyText: string;
   onMenu: () => void;
   onOpen: (task: Task) => void;
-  onToggle: (task: Task) => void;
+  onToggle: (task: Task, origin: DOMRect) => void;
   onStar: (task: Task) => void;
   onQuickAdd: (title: string) => void;
   onUpdateList: (patch: Partial<{ name: string; groupId: number | null; showCompleted: boolean; sortBy: SortBy }>) => void;
   onDeleteList: () => void;
+  onClearCompleted: () => void;
 }
 
 export function TaskListView(props: Props) {
@@ -56,9 +59,11 @@ export function TaskListView(props: Props) {
       key={task.id}
       task={task}
       selected={task.id === selectedId}
+      leaving={props.leaving.has(task.id)}
+      entering={task.id === props.entering}
       listName={showListNames ? listNames.get(task.listId) : undefined}
       onOpen={() => props.onOpen(task)}
-      onToggle={() => props.onToggle(task)}
+      onToggle={(origin) => props.onToggle(task, origin)}
       onStar={() => props.onStar(task)}
     />
   );
@@ -146,6 +151,19 @@ export function TaskListView(props: Props) {
                   type="button"
                   role="menuitem"
                   className="menu-item"
+                  disabled={completed.length === 0}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    props.onClearCompleted();
+                  }}
+                >
+                  <span className="menu-mark" />
+                  Clear completed tasks{completed.length ? ` (${completed.length})` : ''}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="menu-item"
                   onClick={() => {
                     setRenaming(true);
                     setMenuOpen(false);
@@ -214,17 +232,31 @@ export function TaskListView(props: Props) {
           <>
             <ul className="task-list">{inline.map(row)}</ul>
             {inline.length === 0 && completed.length === 0 && <div className="empty">{props.emptyText}</div>}
+            {list && inline.length === 0 && completed.length > 0 && (
+              <div className="all-done">
+                <span className="all-done-badge">
+                  <CheckIcon size={30} />
+                </span>
+                <strong>All done</strong>
+                <span>Every task in this list is complete.</span>
+              </div>
+            )}
             {list && completed.length > 0 && (
               <section className="completed-section">
-                <button
-                  type="button"
-                  className={`completed-toggle${list.showCompleted ? ' open' : ''}`}
-                  aria-expanded={list.showCompleted}
-                  onClick={() => props.onUpdateList({ showCompleted: !list.showCompleted })}
-                >
-                  <ChevronIcon />
-                  Completed <span className="completed-count">{completed.length}</span>
-                </button>
+                <div className="completed-bar">
+                  <button
+                    type="button"
+                    className={`completed-toggle${list.showCompleted ? ' open' : ''}`}
+                    aria-expanded={list.showCompleted}
+                    onClick={() => props.onUpdateList({ showCompleted: !list.showCompleted })}
+                  >
+                    <ChevronIcon />
+                    Completed <span className="completed-count">{completed.length}</span>
+                  </button>
+                  <button type="button" className="clear-btn" onClick={props.onClearCompleted}>
+                    Clear
+                  </button>
+                </div>
                 {list.showCompleted && <ul className="task-list">{completed.map(row)}</ul>}
               </section>
             )}

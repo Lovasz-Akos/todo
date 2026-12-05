@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { AppState, Group, List } from '../shared/types.ts';
 import type { View } from './route.ts';
-import { CalendarIcon, ChevronIcon, DotsIcon, FolderIcon, ListIcon, PlusIcon, SearchIcon, StarIcon, TrashIcon } from './icons.tsx';
+import { CalendarIcon, ChevronIcon, DotsIcon, FolderIcon, GearIcon, ListIcon, PlusIcon, SearchIcon, StarIcon, TrashIcon } from './icons.tsx';
 
 function GroupRename({ group, onDone, onDelete }: { group: Group; onDone: (name: string) => void; onDelete: () => void }) {
   const [name, setName] = useState(group.name);
@@ -39,6 +39,7 @@ interface Props {
   onCreateGroup: (name: string) => void;
   onRenameGroup: (group: Group, name: string) => void;
   onDeleteGroup: (group: Group) => void;
+  onOpenSettings: () => void;
 }
 
 export function Sidebar(props: Props) {
@@ -204,6 +205,9 @@ export function Sidebar(props: Props) {
             </button>
             <button type="button" className="icon-btn" onClick={() => setCreating('group')} aria-label="New group" title="New group">
               <FolderIcon />
+            </button>
+            <button type="button" className="icon-btn" onClick={props.onOpenSettings} aria-label="Settings" title="Settings">
+              <GearIcon />
             </button>
           </>
         )}

@@ -134,6 +134,21 @@ export class Repo {
     return group;
   }
 
+  // Stored as an opaque JSON object; the client fills in defaults and ignores unknown keys.
+  getSettings(userId: number): Record<string, unknown> {
+    const row = this.one('SELECT settings FROM users WHERE id = ?', userId);
+    if (!row) throw new HttpError(404, 'User not found');
+    return JSON.parse(row.settings);
+  }
+
+  saveSettings(userId: number, body: unknown): Record<string, unknown> {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Settings must be an object');
+    const json = JSON.stringify(body);
+    if (json.length > 8192) throw new HttpError(400, 'Settings are too large');
+    this.run('UPDATE users SET settings = ? WHERE id = ?', json, userId);
+    return this.getSettings(userId);
+  }
+
   getState(userId: number): AppState {
     const groups = this.all('SELECT * FROM groups WHERE owner_id = ? ORDER BY position, id', userId).map(toGroup);
     const lists = this.all(
@@ -208,6 +223,12 @@ export class Repo {
   listTasks(userId: number, listId: number): Task[] {
     this.requireList(userId, listId);
     return this.all(`${TASK_SELECT} WHERE t.list_id = ? ORDER BY t.position, t.id`, listId).map(toTask);
+  }
+
+  clearCompleted(userId: number, listId: number): { deleted: number } {
+    this.requireList(userId, listId);
+    const { changes } = this.run('DELETE FROM tasks WHERE list_id = ? AND completed = 1', listId);
+    return { deleted: Number(changes) };
   }
 
   importantTasks(userId: number): Task[] {

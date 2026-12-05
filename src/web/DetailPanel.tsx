@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type TextareaHTMLAttributes } from 'react';
 import type { List, Step, Task, TaskDetail } from '../shared/types.ts';
 import { api } from './api.ts';
+import { playSound } from './effects.ts';
 import { CalendarIcon, CheckIcon, CloseIcon, ListIcon, PlusIcon, StarIcon, TrashIcon } from './icons.tsx';
 import { formatCreated, formatDue, todayIso } from './dates.ts';
 
@@ -10,6 +11,7 @@ interface Props {
   lists: List[];
   onChanged: (task: TaskDetail) => void;
   onDeleted: (taskId: number) => void;
+  onCelebrate: (task: Task, origin: DOMRect) => void;
   onClose: () => void;
   onError: (err: unknown) => void;
 }
@@ -28,12 +30,13 @@ function AutoTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement> & { min
   return <textarea ref={ref} rows={minRows} {...rest} />;
 }
 
-export function DetailPanel({ taskId, external, lists, onChanged, onDeleted, onClose, onError }: Props) {
+export function DetailPanel({ taskId, external, lists, onChanged, onDeleted, onCelebrate, onClose, onError }: Props) {
   const [task, setTask] = useState<TaskDetail | null>(null);
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
   const [noteState, setNoteState] = useState<SaveState>('idle');
   const [newStep, setNewStep] = useState('');
+  const [headPop, setHeadPop] = useState(false);
   const pendingNote = useRef<{ id: number; note: string; timer: number } | null>(null);
 
   const apply = (t: TaskDetail) => {
@@ -136,14 +139,21 @@ export function DetailPanel({ taskId, external, lists, onChanged, onDeleted, onC
   return (
     <aside className="detail-panel" aria-label="Task details">
       <div className="detail-scroll">
-        <section className="detail-card detail-head">
+        <section className={`detail-card detail-head${headPop ? ' popping' : ''}`}>
           <button
             type="button"
             className="check-hit"
             role="checkbox"
             aria-checked={task.completed}
             aria-label={task.completed ? 'Mark as not completed' : 'Complete task'}
-            onClick={() => update({ completed: !task.completed })}
+            onClick={(e) => {
+              if (!task.completed) {
+                onCelebrate(task, e.currentTarget.querySelector('.check-circle')!.getBoundingClientRect());
+                setHeadPop(true);
+                setTimeout(() => setHeadPop(false), 500);
+              }
+              update({ completed: !task.completed });
+            }}
           >
             <span className="check-circle">
               <CheckIcon />
@@ -289,6 +299,7 @@ function StepRow({
   onDelete: () => void;
 }) {
   const [title, setTitle] = useState(step.title);
+  const [pop, setPop] = useState(false);
   useEffect(() => setTitle(step.title), [step.title]);
 
   const save = () => {
@@ -298,14 +309,21 @@ function StepRow({
   };
 
   return (
-    <div className={`step-row${step.completed ? ' done' : ''}`}>
+    <div className={`step-row${step.completed ? ' done' : ''}${pop ? ' popping' : ''}`}>
       <button
         type="button"
         className="check-hit small"
         role="checkbox"
         aria-checked={step.completed}
         aria-label={step.completed ? `Mark step "${step.title}" as not completed` : `Complete step "${step.title}"`}
-        onClick={() => onUpdate({ completed: !step.completed })}
+        onClick={() => {
+          if (!step.completed) {
+            playSound(undefined, 0.6);
+            setPop(true);
+            setTimeout(() => setPop(false), 500);
+          }
+          onUpdate({ completed: !step.completed });
+        }}
       >
         <span className="check-circle">
           <CheckIcon size={12} />

@@ -79,6 +79,9 @@ const migrations: string[] = [
   CREATE UNIQUE INDEX tasks_ext ON tasks(list_id, external_source, external_id) WHERE external_id IS NOT NULL;
   CREATE UNIQUE INDEX steps_ext ON steps(task_id, external_source, external_id) WHERE external_id IS NOT NULL;
   `,
+  `
+  ALTER TABLE users ADD COLUMN settings TEXT NOT NULL DEFAULT '{}';
+  `,
 ];
 
 export type Db = DatabaseSync;

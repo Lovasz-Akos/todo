@@ -30,6 +30,8 @@ app.setErrorHandler((err, _req, reply) => {
 
 app.get('/api/health', { logLevel: 'warn' }, async () => ({ ok: true }));
 app.get('/api/state', async () => repo.getState(USER_ID));
+app.get('/api/settings', async () => repo.getSettings(USER_ID));
+app.put<{ Body: unknown }>('/api/settings', async (req) => repo.saveSettings(USER_ID, req.body));
 
 app.post<{ Body: Body }>('/api/groups', async (req) => repo.createGroup(USER_ID, req.body ?? {}));
 app.patch<{ Params: IdParams; Body: Body }>('/api/groups/:id', async (req) => repo.updateGroup(USER_ID, id(req.params), req.body ?? {}));
@@ -46,6 +48,7 @@ app.delete<{ Params: IdParams }>('/api/lists/:id', async (req, reply) => {
 });
 app.get<{ Params: IdParams }>('/api/lists/:id/tasks', async (req) => repo.listTasks(USER_ID, id(req.params)));
 app.post<{ Params: IdParams; Body: Body }>('/api/lists/:id/tasks', async (req) => repo.createTask(USER_ID, id(req.params), req.body ?? {}));
+app.delete<{ Params: IdParams }>('/api/lists/:id/completed', async (req) => repo.clearCompleted(USER_ID, id(req.params)));
 
 app.get('/api/views/important', async () => repo.importantTasks(USER_ID));
 app.get('/api/views/planned', async () => repo.plannedTasks(USER_ID));

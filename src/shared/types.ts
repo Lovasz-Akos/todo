@@ -1,5 +1,19 @@
 export type SortBy = 'manual' | 'importance' | 'due' | 'title' | 'created';
 
+export type ThemeMode = 'system' | 'light' | 'dark';
+export type Accent = 'teal' | 'ocean' | 'violet' | 'rose' | 'amber' | 'forest' | 'graphite';
+export type Motion = 'off' | 'subtle' | 'fancy';
+export type SoundKind = 'off' | 'chime' | 'pop' | 'blip';
+
+export interface Settings {
+  theme: ThemeMode;
+  accent: Accent;
+  motion: Motion;
+  sound: SoundKind;
+  volume: number;
+  confetti: boolean;
+}
+
 export interface Group {
   id: number;
   name: string;

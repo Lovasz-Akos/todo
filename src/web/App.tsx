@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AppState, Group, SortBy, Task, TaskDetail } from '../shared/types.ts';
+import type { AppState, Group, Motion, SortBy, Task, TaskDetail } from '../shared/types.ts';
 import { api } from './api.ts';
 import { Sidebar } from './Sidebar.tsx';
 import { TaskListView } from './TaskListView.tsx';
 import { DetailPanel } from './DetailPanel.tsx';
 import { parseHash, toHash, type Route, type View } from './route.ts';
 import { todayIso } from './dates.ts';
+import { SettingsDialog } from './SettingsDialog.tsx';
+import { getSettings, loadSettings } from './settings.ts';
+import { burst, confetti, playFanfare, playSound } from './effects.ts';
+
+const LEAVE_MS: Record<Motion, number> = { off: 0, subtle: 180, fancy: 500 };
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const sameView = (a: View | null, b: View | null) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -16,6 +22,9 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rowEdit, setRowEdit] = useState<Task | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [leaving, setLeaving] = useState<ReadonlySet<number>>(new Set());
+  const [entering, setEntering] = useState<number | null>(null);
   const refreshTimer = useRef<number>(0);
 
   const onError = useCallback((err: unknown) => {
@@ -28,6 +37,7 @@ export function App() {
   }, [onError]);
 
   useEffect(() => {
+    loadSettings();
     api.state().then(setState).catch(onError);
     const onHash = () => setRoute(parseHash(location.hash));
     window.addEventListener('hashchange', onHash);
@@ -99,10 +109,56 @@ export function App() {
     [viewKey, refreshState],
   );
 
-  const quickUpdate = (task: Task, patch: { completed?: boolean; important?: boolean }) => {
-    setTasks((cur) => cur?.map((t) => (t.id === task.id ? { ...t, ...patch } : t)) ?? cur);
+  const celebrate = (task: Task, origin?: DOMRect) => {
+    const settings = getSettings();
+    playSound();
+    if (settings.motion === 'fancy' && origin) burst(origin.left + origin.width / 2, origin.top + origin.height / 2);
+    const clearedList = view?.kind === 'list' && !tasks?.some((t) => !t.completed && t.id !== task.id);
+    if (clearedList && settings.confetti) {
+      setTimeout(() => {
+        confetti();
+        playFanfare();
+      }, settings.motion === 'fancy' ? 300 : 0);
+    }
+  };
+
+  const quickUpdate = (task: Task, patch: { completed?: boolean; important?: boolean }, origin?: DOMRect) => {
+    const completing = patch.completed === true;
+    const dropsOut = completing && view?.kind !== 'search';
+    const delay = dropsOut ? LEAVE_MS[getSettings().motion] : 0;
+    if (completing) celebrate(task, origin);
     setRowEdit({ ...task, ...patch });
-    api.updateTask(task.id, patch).then(patchTask).catch(onError);
+    if (delay) setLeaving((s) => new Set(s).add(task.id));
+    else setTasks((cur) => cur?.map((t) => (t.id === task.id ? { ...t, ...patch } : t)) ?? cur);
+    Promise.all([api.updateTask(task.id, patch), wait(delay)])
+      .then(([updated]) => {
+        if (dropsOut && view?.kind !== 'list') setTasks((cur) => cur?.filter((t) => t.id !== updated.id) ?? cur);
+        patchTask(updated);
+      })
+      .catch(onError)
+      .finally(() => {
+        if (delay)
+          setLeaving((s) => {
+            const next = new Set(s);
+            next.delete(task.id);
+            return next;
+          });
+      });
+  };
+
+  const clearCompleted = () => {
+    if (!list) return;
+    const count = tasks?.filter((t) => t.completed).length ?? 0;
+    if (!count) return;
+    if (!confirm(`Permanently delete ${count} completed task${count === 1 ? '' : 's'} in "${list.name}"? This can't be undone.`)) return;
+    api
+      .clearCompleted(list.id)
+      .then(() => {
+        const removed = new Set(tasks?.filter((t) => t.completed).map((t) => t.id));
+        setTasks((cur) => cur?.filter((t) => !t.completed) ?? cur);
+        if (route.taskId && removed.has(route.taskId)) navigate({ view: route.view, taskId: null }, true);
+      })
+      .catch(onError);
   };
 
   if (!state) {
@@ -131,6 +187,8 @@ export function App() {
       .createTask(targetId, value, extra)
       .then((task) => {
         setTasks((cur) => (cur ? [task, ...cur] : [task]));
+        setEntering(task.id);
+        setTimeout(() => setEntering((id) => (id === task.id ? null : id)), 400);
         refreshState();
       })
       .catch(onError);
@@ -171,6 +229,10 @@ export function App() {
             .catch(onError)
         }
         onCreateGroup={(name) => api.createGroup(name).then(refreshState).catch(onError)}
+        onOpenSettings={() => {
+          setDrawerOpen(false);
+          setSettingsOpen(true);
+        }}
         onRenameGroup={(group, name) => api.updateGroup(group.id, { name }).then(refreshState).catch(onError)}
         onDeleteGroup={(group) => {
           if (!confirm(`Delete the group "${group.name}"? Its lists are kept and move out of the group.`)) return;
@@ -188,16 +250,19 @@ export function App() {
         showListNames={view?.kind !== 'list'}
         listNames={listNames}
         selectedId={route.taskId}
+        leaving={leaving}
+        entering={entering}
         canAdd={!!(list ?? (view && view.kind !== 'search' && defaultList))}
         emptyText={
           view?.kind === 'search' ? 'No matching tasks' : view?.kind === 'list' ? 'No tasks yet. Add one above.' : 'Nothing here'
         }
         onMenu={() => setDrawerOpen(true)}
         onOpen={(task) => navigate({ view: route.view ?? view, taskId: task.id }, panelOpen)}
-        onToggle={(task) => quickUpdate(task, { completed: !task.completed })}
+        onToggle={(task, origin) => quickUpdate(task, { completed: !task.completed }, origin)}
         onStar={(task) => quickUpdate(task, { important: !task.important })}
         onQuickAdd={quickAdd}
         onUpdateList={updateList}
+        onClearCompleted={clearCompleted}
         onDeleteList={() => {
           if (!list) return;
           if (!confirm(`Delete the list "${list.name}" and all ${list.openCount} open tasks in it? This can't be undone.`)) return;
@@ -218,6 +283,7 @@ export function App() {
           external={rowEdit}
           lists={state.lists}
           onChanged={patchTask}
+          onCelebrate={celebrate}
           onDeleted={(id) => {
             setTasks((cur) => cur?.filter((t) => t.id !== id) ?? cur);
             navigate({ view: route.view, taskId: null }, true);
@@ -227,6 +293,8 @@ export function App() {
           onError={onError}
         />
       )}
+
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} onError={onError} />}
 
       {error && (
         <div className="toast" role="alert">

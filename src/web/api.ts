@@ -26,6 +26,7 @@ export const api = {
   deleteList: (id: number) => request<void>('DELETE', `/api/lists/${id}`),
 
   listTasks: (listId: number) => request<Task[]>('GET', `/api/lists/${listId}/tasks`),
+  clearCompleted: (listId: number) => request<{ deleted: number }>('DELETE', `/api/lists/${listId}/completed`),
   important: () => request<Task[]>('GET', '/api/views/important'),
   planned: () => request<Task[]>('GET', '/api/views/planned'),
   search: (q: string) => request<Task[]>('GET', `/api/search?q=${encodeURIComponent(q)}`),

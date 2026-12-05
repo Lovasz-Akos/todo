@@ -8,6 +8,15 @@
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <title>Todo</title>
+    <script>
+      try {
+        var s = JSON.parse(localStorage.getItem('todo-settings') || '{}');
+        var d = document.documentElement.dataset;
+        if (s.accent) d.accent = s.accent;
+        if (s.motion) d.motion = s.motion;
+        if (s.theme === 'light' || s.theme === 'dark') d.theme = s.theme;
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
