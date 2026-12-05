@@ -6,7 +6,7 @@ A self-hosted personal to-do app: groups → lists → tasks, with steps, notes,
 - **Side-panel details:** clicking a task opens its details beside the list, never in a modal, and the list stays usable. On a phone the panel docks to the bottom half of the screen.
 - **Editing in the panel only:** a task title is never edited inline in the list. Title, steps, due date, list and note are edited in the panel, and the note autosaves.
 - **My Day:** the opening page. It holds the tasks you pick for today and starts empty each morning, at your local midnight. Unfinished tasks stay in their own lists and show up the next day under Suggestions, next to tasks that are due today, overdue or due this week.
-- **Sidebar:** My Day, Important and Planned views, search, lists and collapsible groups.
+- **Sidebar:** My Day, Important and Planned views, search, lists and collapsible groups. Drag lists and groups to reorder them, and drop a list on a group to move it in. With a mouse, just drag; on a touchscreen, press and hold first.
 - **Settings (gear button):** theme, accent colour, animation level, confetti and completion sounds. They're stored on the server, so every device shares them.
 - **List options (`⋯` menu):** show or hide completed tasks, sort by importance, due date, title or newest first, rename, move to a group, delete.
 

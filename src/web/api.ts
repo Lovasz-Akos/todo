@@ -1,4 +1,5 @@
 import type { AppState, Group, List, MyDaySuggestions, SortBy, Step, Task, TaskDetail } from '../shared/types.ts';
+import type { Layout } from './sidebarOrder.ts';
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -24,6 +25,7 @@ export const api = {
   updateList: (id: number, patch: Partial<{ name: string; groupId: number | null; showCompleted: boolean; sortBy: SortBy }>) =>
     request<List>('PATCH', `/api/lists/${id}`, patch),
   deleteList: (id: number) => request<void>('DELETE', `/api/lists/${id}`),
+  reorderSidebar: (layout: Layout) => request<void>('PUT', '/api/sidebar', { top: layout.top, groups: layout.children }),
 
   listTasks: (listId: number) => request<Task[]>('GET', `/api/lists/${listId}/tasks`),
   clearCompleted: (listId: number) => request<{ deleted: number }>('DELETE', `/api/lists/${listId}/completed`),

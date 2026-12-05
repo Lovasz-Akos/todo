@@ -88,6 +88,20 @@ const migrations: string[] = [
   ALTER TABLE tasks ADD COLUMN my_day_at TEXT;
   CREATE INDEX tasks_my_day ON tasks(my_day) WHERE my_day IS NOT NULL;
   `,
+  `
+  -- Ungrouped lists and groups now share one top-level order; lists inside a group are ordered within it.
+  -- Renumber so the sidebar keeps its current look (ungrouped lists first, then groups).
+  UPDATE lists SET position = (
+    SELECT rn FROM (SELECT id, row_number() OVER (PARTITION BY owner_id, group_id ORDER BY position, id) AS rn FROM lists) r
+    WHERE r.id = lists.id
+  );
+  UPDATE groups SET position = (
+    SELECT count(*) FROM lists l WHERE l.owner_id = groups.owner_id AND l.group_id IS NULL
+  ) + (
+    SELECT rn FROM (SELECT id, row_number() OVER (PARTITION BY owner_id ORDER BY position, id) AS rn FROM groups) r
+    WHERE r.id = groups.id
+  );
+  `,
 ];
 
 export type Db = DatabaseSync;

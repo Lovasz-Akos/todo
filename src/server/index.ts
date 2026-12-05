@@ -48,6 +48,10 @@ app.delete<{ Params: IdParams }>('/api/groups/:id', async (req, reply) => {
 });
 
 app.post<{ Body: Body }>('/api/lists', async (req) => repo.createList(USER_ID, req.body ?? {}));
+app.put<{ Body: Body }>('/api/sidebar', async (req, reply) => {
+  repo.reorderSidebar(USER_ID, req.body ?? {});
+  return reply.status(204).send();
+});
 app.patch<{ Params: IdParams; Body: Body }>('/api/lists/:id', async (req) => repo.updateList(USER_ID, id(req.params), req.body ?? {}));
 app.delete<{ Params: IdParams }>('/api/lists/:id', async (req, reply) => {
   repo.deleteList(USER_ID, id(req.params));

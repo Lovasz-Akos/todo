@@ -198,9 +198,20 @@ export class Repo {
     return { leftover: leftover.map(toTask), due: due.map(toTask), upcoming: upcoming.map(toTask) };
   }
 
+  private nextPosition(userId: number, groupId: number | null): number {
+    if (groupId !== null) return this.one('SELECT coalesce(max(position), 0) + 1 AS pos FROM lists WHERE group_id = ?', groupId)!.pos;
+    return this.one(
+      `SELECT coalesce(max(p), 0) + 1 AS pos FROM (
+         SELECT position AS p FROM lists WHERE owner_id = ? AND group_id IS NULL
+         UNION ALL SELECT position FROM groups WHERE owner_id = ?)`,
+      userId,
+      userId,
+    )!.pos;
+  }
+
   createGroup(userId: number, body: { name?: unknown }): Group {
     const name = cleanTitle(body.name);
-    const { pos } = this.one('SELECT coalesce(max(position), 0) + 1 AS pos FROM groups WHERE owner_id = ?', userId)!;
+    const pos = this.nextPosition(userId, null);
     const { lastInsertRowid } = this.run('INSERT INTO groups (owner_id, name, position) VALUES (?, ?, ?)', userId, name, pos);
     return toGroup(this.requireGroup(userId, Number(lastInsertRowid)));
   }
@@ -213,15 +224,47 @@ export class Repo {
   }
 
   deleteGroup(userId: number, groupId: number): void {
-    this.requireGroup(userId, groupId);
-    this.run('DELETE FROM groups WHERE id = ?', groupId);
+    const group = this.requireGroup(userId, groupId);
+    transaction(this.db, () => {
+      const lists = this.all('SELECT id FROM lists WHERE group_id = ? ORDER BY position, id', groupId);
+      lists.forEach((l, i) =>
+        this.run('UPDATE lists SET group_id = NULL, position = ? WHERE id = ?', group.position + (i + 1) / (lists.length + 1), l.id),
+      );
+      this.run('DELETE FROM groups WHERE id = ?', groupId);
+    });
+  }
+
+  reorderSidebar(userId: number, body: { top?: unknown; groups?: unknown }): void {
+    const top = Array.isArray(body.top) ? body.top : [];
+    const groups = body.groups && typeof body.groups === 'object' ? (body.groups as Record<string, unknown>) : {};
+    transaction(this.db, () => {
+      top.forEach((item: { type?: unknown; id?: unknown }, i) => {
+        const id = Number(item?.id);
+        if (item?.type === 'group') {
+          this.requireGroup(userId, id);
+          this.run('UPDATE groups SET position = ? WHERE id = ?', i + 1, id);
+        } else if (item?.type === 'list') {
+          this.requireList(userId, id, true);
+          this.run('UPDATE lists SET group_id = NULL, position = ? WHERE id = ?', i + 1, id);
+        } else throw new HttpError(400, 'Each top item needs a type of list or group');
+      });
+      for (const [key, ids] of Object.entries(groups)) {
+        const groupId = Number(key);
+        this.requireGroup(userId, groupId);
+        if (!Array.isArray(ids)) throw new HttpError(400, 'Group entries must be lists of ids');
+        ids.forEach((listId, i) => {
+          this.requireList(userId, Number(listId), true);
+          this.run('UPDATE lists SET group_id = ?, position = ? WHERE id = ?', groupId, i + 1, Number(listId));
+        });
+      }
+    });
   }
 
   createList(userId: number, body: { name?: unknown; groupId?: unknown }): List {
     const name = cleanTitle(body.name);
     const groupId = body.groupId == null ? null : Number(body.groupId);
     if (groupId !== null) this.requireGroup(userId, groupId);
-    const { pos } = this.one('SELECT coalesce(max(position), 0) + 1 AS pos FROM lists WHERE owner_id = ?', userId)!;
+    const pos = this.nextPosition(userId, groupId);
     const { lastInsertRowid } = this.run(
       'INSERT INTO lists (owner_id, group_id, name, position) VALUES (?, ?, ?, ?)',
       userId,
@@ -237,12 +280,13 @@ export class Repo {
     listId: number,
     body: { name?: unknown; groupId?: unknown; showCompleted?: unknown; sortBy?: unknown },
   ): List {
-    this.requireList(userId, listId);
+    const list = this.requireList(userId, listId);
     if (body.name !== undefined) this.run('UPDATE lists SET name = ? WHERE id = ?', cleanTitle(body.name), listId);
     if (body.groupId !== undefined) {
       const groupId = body.groupId === null ? null : Number(body.groupId);
       if (groupId !== null) this.requireGroup(userId, groupId);
-      this.run('UPDATE lists SET group_id = ? WHERE id = ?', groupId, listId);
+      if (groupId !== list.group_id)
+        this.run('UPDATE lists SET group_id = ?, position = ? WHERE id = ?', groupId, this.nextPosition(userId, groupId), listId);
     }
     if (body.showCompleted !== undefined)
       this.run('UPDATE lists SET show_completed = ? WHERE id = ?', body.showCompleted ? 1 : 0, listId);

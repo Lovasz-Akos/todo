@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppState, Group, Motion, MyDaySuggestions, SortBy, Task, TaskDetail } from '../shared/types.ts';
 import { api } from './api.ts';
 import { Sidebar } from './Sidebar.tsx';
+import { layoutToState } from './sidebarOrder.ts';
 import { TaskListView } from './TaskListView.tsx';
 import { DetailPanel } from './DetailPanel.tsx';
 import { parseHash, toHash, type Route, type View } from './route.ts';
@@ -297,6 +298,16 @@ export function App() {
           setSettingsOpen(true);
         }}
         onRenameGroup={(group, name) => api.updateGroup(group.id, { name }).then(refreshState).catch(onError)}
+        onReorder={(layout) => {
+          setState((s) => s && layoutToState(s, layout));
+          api
+            .reorderSidebar(layout)
+            .then(refreshState)
+            .catch((err) => {
+              onError(err);
+              refreshState();
+            });
+        }}
         onDeleteGroup={(group) => {
           if (!confirm(`Delete the group "${group.name}"? Its lists are kept and move out of the group.`)) return;
           api.deleteGroup(group.id).then(refreshState).catch(onError);
