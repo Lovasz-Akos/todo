@@ -9,11 +9,20 @@ import { join } from 'node:path';
 
 const SOURCE = 'mstodo';
 
+// PowerShell drops the `--` in `npm run import:mstodo -- --url X`, so npm keeps the flags as its own config
+// and passes only the bare values; read them back from npm's environment and accept a bare URL.
 function parseArgs(argv) {
-  const args = { url: 'http://localhost:8080', db: null, includeCompleted: false, dryRun: false };
+  const env = process.env;
+  const args = {
+    url: env.npm_config_url ?? 'http://localhost:8080',
+    db: env.npm_config_db ?? null,
+    includeCompleted: env.npm_config_include_completed === 'true',
+    dryRun: env.npm_config_dry_run === 'true',
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--url') args.url = argv[++i];
+    else if (/^https?:\/\//.test(a)) args.url = a;
     else if (a === '--db') args.db = argv[++i];
     else if (a === '--include-completed') args.includeCompleted = true;
     else if (a === '--dry-run') args.dryRun = true;
@@ -208,6 +217,7 @@ async function main() {
       `Source: ${payload.groups.length} groups, ${payload.lists.length} lists, ${payload.tasks.length} tasks` +
         ` (${args.includeCompleted ? 'including' : 'excluding'} completed), ${stepTotal} steps`,
     );
+    console.log(`Target: ${args.url}`);
 
     if (args.dryRun) {
       for (const l of payload.lists) {

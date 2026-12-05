@@ -44,9 +44,11 @@ Run the import on the Windows PC that has the To Do desktop app. It finds the ap
 
 ```powershell
 npm install
-npm run import:mstodo -- --dry-run
-npm run import:mstodo -- --url https://todo.example.com
+node scripts/import-mstodo.mjs --dry-run
+node scripts/import-mstodo.mjs --url https://todo.example.com
 ```
+
+`npm run import:mstodo -- --url …` works too.
 
 - Without `--url` it targets `http://localhost:8080`.
 - `--include-completed` also imports completed tasks. It's off by default.
