@@ -1,0 +1,45 @@
+import type { AppState, Group, List, SortBy, Step, Task, TaskDetail } from '../shared/types.ts';
+
+async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(err.error ?? res.statusText);
+  }
+  return res.status === 204 ? (undefined as T) : res.json();
+}
+
+export const api = {
+  state: () => request<AppState>('GET', '/api/state'),
+
+  createGroup: (name: string) => request<Group>('POST', '/api/groups', { name }),
+  updateGroup: (id: number, patch: Partial<Pick<Group, 'name' | 'collapsed'>>) => request<Group>('PATCH', `/api/groups/${id}`, patch),
+  deleteGroup: (id: number) => request<void>('DELETE', `/api/groups/${id}`),
+
+  createList: (name: string, groupId: number | null) => request<List>('POST', '/api/lists', { name, groupId }),
+  updateList: (id: number, patch: Partial<{ name: string; groupId: number | null; showCompleted: boolean; sortBy: SortBy }>) =>
+    request<List>('PATCH', `/api/lists/${id}`, patch),
+  deleteList: (id: number) => request<void>('DELETE', `/api/lists/${id}`),
+
+  listTasks: (listId: number) => request<Task[]>('GET', `/api/lists/${listId}/tasks`),
+  important: () => request<Task[]>('GET', '/api/views/important'),
+  planned: () => request<Task[]>('GET', '/api/views/planned'),
+  search: (q: string) => request<Task[]>('GET', `/api/search?q=${encodeURIComponent(q)}`),
+
+  createTask: (listId: number, title: string, extra: { important?: boolean; dueDate?: string } = {}) =>
+    request<Task>('POST', `/api/lists/${listId}/tasks`, { title, ...extra }),
+  task: (id: number) => request<TaskDetail>('GET', `/api/tasks/${id}`),
+  updateTask: (
+    id: number,
+    patch: Partial<{ title: string; note: string; important: boolean; dueDate: string | null; completed: boolean; listId: number }>,
+  ) => request<TaskDetail>('PATCH', `/api/tasks/${id}`, patch),
+  deleteTask: (id: number) => request<void>('DELETE', `/api/tasks/${id}`),
+
+  addStep: (taskId: number, title: string) => request<Step>('POST', `/api/tasks/${taskId}/steps`, { title }),
+  updateStep: (id: number, patch: Partial<{ title: string; completed: boolean }>) => request<Step>('PATCH', `/api/steps/${id}`, patch),
+  deleteStep: (id: number) => request<void>('DELETE', `/api/steps/${id}`),
+};

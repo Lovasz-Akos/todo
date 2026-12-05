@@ -1,0 +1,12 @@
+# For Dockge (or plain `docker compose up -d`) on the server. "Update" in Dockge pulls the newest :latest image.
+services:
+  todo:
+    image: ghcr.io/lovasz-akos/todo:latest
+    restart: unless-stopped
+    ports:
+      - "${TODO_PORT:-8080}:8080"
+    volumes:
+      - todo-data:/data
+
+volumes:
+  todo-data:
