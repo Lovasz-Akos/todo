@@ -28,7 +28,7 @@ There are no user accounts yet, so keep it behind a VPN or your LAN.
 
 ## Install as an app
 
-It's a PWA. Open your instance in Chrome or Edge and choose **Install** on Windows or **Add to Home screen** on Android. Installing needs HTTPS, which a reverse proxy such as Caddy gives you.
+It's a PWA. Open your instance in Chrome or Edge and choose **Install** on Windows or **Add to Home screen** on Android. Installing needs HTTPS, which a reverse proxy such as Caddy gives you. Once installed on Windows, the taskbar icon shows how many My Day tasks are left.
 
 ## Built with
 

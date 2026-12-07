@@ -82,6 +82,19 @@ export function App() {
     refreshState();
   }, [today]);
 
+  // Changes made on another device show up in the taskbar badge when this window is next brought back.
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === 'visible' && refreshState();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refreshState]);
+
+  const myDayCount = state?.myDayCount;
+  useEffect(() => {
+    if (myDayCount === undefined || !('setAppBadge' in navigator)) return;
+    (myDayCount > 0 ? navigator.setAppBadge(myDayCount) : navigator.clearAppBadge()).catch(() => {});
+  }, [myDayCount]);
+
   useEffect(() => {
     let cancelled = false;
     setTasks(null);
