@@ -12,6 +12,7 @@ interface TimeToBeat {
   game_id: number;
   hastily?: number;
   normally?: number;
+  completely?: number;
 }
 
 interface Match {
@@ -80,7 +81,8 @@ export function rankMatches(title: string, games: Game[]): Match[] {
   );
 }
 
-export function formatHours(seconds: number): string {
+export function formatHours(seconds: number | undefined): string {
+  if (!seconds) return 'N/A';
   const halves = Math.max(1, Math.round(seconds / 1800));
   return `${Math.floor(halves / 2) || ''}${halves % 2 ? '½' : ''} ${halves <= 2 ? 'hr' : 'hrs'}`;
 }
@@ -100,18 +102,19 @@ export class Igdb {
     const matches = await this.search(title);
     if (!matches.length) throw new HttpError(404, `No close match for "${title}" on IGDB`);
 
-    // Several games can share a name, so among exact matches take one that has a time.
+    // Several games can share a name, so among exact matches take one that has times.
     const candidates = matches[0].exact ? matches.filter((m) => m.exact) : [matches[0]];
     const ids = candidates.map((m) => m.game.id).join(',');
-    const times = await this.query<TimeToBeat>('game_time_to_beats', `fields game_id,hastily,normally; where game_id = (${ids}); limit 50;`);
-    for (const { game } of candidates) {
-      const time = times.find((t) => t.game_id === game.id);
-      const seconds = time?.hastily || time?.normally;
-      if (!seconds) continue;
-      const year = game.first_release_date ? `, ${new Date(game.first_release_date * 1000).getUTCFullYear()}` : '';
-      return `${time.hastily ? 'Main Story' : 'Main + Extras'}: ${formatHours(seconds)}\n(IGDB: ${game.name}${year})`;
-    }
-    throw new HttpError(404, `IGDB has no completion time for "${candidates[0].game.name}" yet`);
+    const times = await this.query<TimeToBeat>('game_time_to_beats', `fields game_id,hastily,normally,completely; where game_id = (${ids}); limit 50;`);
+    const { game } = candidates.find((m) => times.some((t) => t.game_id === m.game.id)) ?? candidates[0];
+    const time = times.find((t) => t.game_id === game.id);
+    const year = game.first_release_date ? `, ${new Date(game.first_release_date * 1000).getUTCFullYear()}` : '';
+    return [
+      `Main Story: ${formatHours(time?.hastily)}`,
+      `Main + Extras: ${formatHours(time?.normally)}`,
+      `Completionist: ${formatHours(time?.completely)}`,
+      `(IGDB: ${game.name}${year})`,
+    ].join('\n');
   }
 
   private async search(title: string): Promise<Match[]> {
