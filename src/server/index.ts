@@ -3,6 +3,7 @@ import fastifyStatic from '@fastify/static';
 import { createReadStream, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { openDb } from './db.ts';
+import { Igdb } from './igdb.ts';
 import { HttpError, Repo } from './repo.ts';
 import type { ImportPayload } from '../shared/types.ts';
 
@@ -11,7 +12,9 @@ const port = Number(process.env.PORT ?? 8080);
 const webDir = resolve(import.meta.dirname, '../web');
 
 const db = openDb(dataDir);
-const repo = new Repo(db);
+const { IGDB_CLIENT_ID, IGDB_CLIENT_SECRET } = process.env;
+const igdb = IGDB_CLIENT_ID && IGDB_CLIENT_SECRET ? new Igdb(IGDB_CLIENT_ID, IGDB_CLIENT_SECRET) : null;
+const repo = new Repo(db, igdb !== null);
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, bodyLimit: 20 * 1024 * 1024 });
 
 // Single user until stage 2 adds accounts; every repo call is already scoped by user id.
@@ -72,6 +75,17 @@ app.patch<{ Params: IdParams; Body: Body }>('/api/tasks/:id', async (req) => rep
 app.delete<{ Params: IdParams }>('/api/tasks/:id', async (req, reply) => {
   repo.deleteTask(USER_ID, id(req.params));
   return reply.status(204).send();
+});
+app.post<{ Params: IdParams }>('/api/tasks/:id/game-length', async (req) => {
+  if (!igdb) throw new HttpError(503, 'Game lookup needs IGDB_CLIENT_ID and IGDB_CLIENT_SECRET');
+  const task = repo.getTask(USER_ID, id(req.params));
+  if (task.note.trim()) return task;
+  try {
+    return repo.fillEmptyNote(USER_ID, task.id, await igdb.lengthNote(task.title));
+  } catch (err) {
+    req.log.warn(`Game lookup: ${(err as Error).message}`);
+    throw err;
+  }
 });
 app.post<{ Params: IdParams; Body: Body }>('/api/tasks/:id/steps', async (req) => repo.addStep(USER_ID, id(req.params), req.body ?? {}));
 app.patch<{ Params: IdParams; Body: Body }>('/api/steps/:id', async (req) => repo.updateStep(USER_ID, id(req.params), req.body ?? {}));

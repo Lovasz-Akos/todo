@@ -22,7 +22,7 @@ export const api = {
   deleteGroup: (id: number) => request<void>('DELETE', `/api/groups/${id}`),
 
   createList: (name: string, groupId: number | null) => request<List>('POST', '/api/lists', { name, groupId }),
-  updateList: (id: number, patch: Partial<{ name: string; groupId: number | null; showCompleted: boolean; sortBy: SortBy }>) =>
+  updateList: (id: number, patch: Partial<{ name: string; groupId: number | null; showCompleted: boolean; sortBy: SortBy; gameLookup: boolean }>) =>
     request<List>('PATCH', `/api/lists/${id}`, patch),
   deleteList: (id: number) => request<void>('DELETE', `/api/lists/${id}`),
   reorderSidebar: (layout: Layout) => request<void>('PUT', '/api/sidebar', { top: layout.top, groups: layout.children }),
@@ -50,6 +50,7 @@ export const api = {
       listId: number;
     }>,
   ) => request<TaskDetail>('PATCH', `/api/tasks/${id}`, patch),
+  gameLength: (id: number) => request<TaskDetail>('POST', `/api/tasks/${id}/game-length`),
   deleteTask: (id: number) => request<void>('DELETE', `/api/tasks/${id}`),
 
   addStep: (taskId: number, title: string) => request<Step>('POST', `/api/tasks/${taskId}/steps`, { title }),

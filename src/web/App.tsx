@@ -267,8 +267,20 @@ export function App() {
         setEntering(task.id);
         setTimeout(() => setEntering((id) => (id === task.id ? null : id)), 400);
         refreshState();
+        if (state.gameLookupAvailable && state.lists.find((l) => l.id === targetId)?.gameLookup) lookUpGame(task.id);
       })
       .catch(onError);
+  };
+
+  // A miss is no reason to interrupt someone adding tasks; the Look up button in the details explains it.
+  const lookUpGame = (taskId: number) => {
+    api
+      .gameLength(taskId)
+      .then(({ steps: _steps, ...task }) => {
+        setTasks((cur) => cur?.map((t) => (t.id === task.id ? task : t)) ?? cur);
+        setRowEdit(task);
+      })
+      .catch(() => {});
   };
 
   const updateList = (patch: Parameters<typeof api.updateList>[1]) => {
@@ -332,6 +344,7 @@ export function App() {
         title={title}
         subtitle={view.kind === 'myday' ? formatLongDate(today) : undefined}
         list={list}
+        gameLookupAvailable={state.gameLookupAvailable}
         groups={state.groups}
         tasks={tasks}
         sortBy={sortBy}
@@ -386,6 +399,7 @@ export function App() {
           external={rowEdit}
           today={today}
           lists={state.lists}
+          gameLookupAvailable={state.gameLookupAvailable}
           onChanged={patchTask}
           onCelebrate={celebrate}
           onDeleted={(id) => {

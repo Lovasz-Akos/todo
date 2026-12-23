@@ -102,6 +102,9 @@ const migrations: string[] = [
     WHERE r.id = groups.id
   );
   `,
+  `
+  ALTER TABLE lists ADD COLUMN game_lookup INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export type Db = DatabaseSync;

@@ -28,6 +28,7 @@ export interface List {
   position: number;
   showCompleted: boolean;
   sortBy: SortBy;
+  gameLookup: boolean;
   openCount: number;
 }
 
@@ -64,6 +65,7 @@ export interface AppState {
   groups: Group[];
   lists: List[];
   myDayCount: number;
+  gameLookupAvailable: boolean;
 }
 
 export interface MyDaySuggestions {

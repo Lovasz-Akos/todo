@@ -882,6 +882,11 @@ button {
   white-space: pre-wrap;
 }
 
+.note-lookup {
+  align-self: flex-start;
+  margin: 0 15px 4px;
+}
+
 .note-status {
   height: 22px;
   padding: 0 15px 6px;

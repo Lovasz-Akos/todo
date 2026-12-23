@@ -10,6 +10,7 @@ interface Props {
   external: Task | null;
   today: string;
   lists: List[];
+  gameLookupAvailable: boolean;
   onChanged: (task: TaskDetail) => void;
   onDeleted: (taskId: number) => void;
   onCelebrate: (task: Task, origin: DOMRect) => void;
@@ -31,13 +32,25 @@ function AutoTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement> & { min
   return <textarea ref={ref} rows={minRows} {...rest} />;
 }
 
-export function DetailPanel({ taskId, external, today, lists, onChanged, onDeleted, onCelebrate, onClose, onError }: Props) {
+export function DetailPanel({
+  taskId,
+  external,
+  today,
+  lists,
+  gameLookupAvailable,
+  onChanged,
+  onDeleted,
+  onCelebrate,
+  onClose,
+  onError,
+}: Props) {
   const [task, setTask] = useState<TaskDetail | null>(null);
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
   const [noteState, setNoteState] = useState<SaveState>('idle');
   const [newStep, setNewStep] = useState('');
   const [headPop, setHeadPop] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
   const pendingNote = useRef<{ id: number; note: string; timer: number } | null>(null);
 
   const apply = (t: TaskDetail) => {
@@ -87,6 +100,7 @@ export function DetailPanel({ taskId, external, today, lists, onChanged, onDelet
         ? { ...cur, completed: external.completed, completedAt: external.completedAt, important: external.important }
         : cur,
     );
+    if (external.id === taskId && !pendingNote.current) setNote((cur) => (cur.trim() ? cur : external.note));
   }, [external]);
 
   useEffect(() => {
@@ -110,6 +124,18 @@ export function DetailPanel({ taskId, external, today, lists, onChanged, onDelet
     setNoteState('idle');
     if (pendingNote.current) clearTimeout(pendingNote.current.timer);
     pendingNote.current = { id: task.id, note: value, timer: window.setTimeout(flushNote, 700) };
+  };
+
+  const lookUpGame = () => {
+    setLookingUp(true);
+    api
+      .gameLength(task.id)
+      .then((t) => {
+        apply(t);
+        setNote((cur) => (cur.trim() ? cur : t.note));
+      })
+      .catch(onError)
+      .finally(() => setLookingUp(false));
   };
 
   const setSteps = (steps: Step[]) =>
@@ -136,6 +162,7 @@ export function DetailPanel({ taskId, external, today, lists, onChanged, onDelet
   };
 
   const due = task.dueDate ? formatDue(task.dueDate) : null;
+  const canLookUp = gameLookupAvailable && !note.trim() && lists.find((l) => l.id === task.listId)?.gameLookup;
 
   return (
     <aside className="detail-panel" aria-label="Task details">
@@ -281,6 +308,11 @@ export function DetailPanel({ taskId, external, today, lists, onChanged, onDelet
             onChange={(e) => changeNote(e.target.value)}
             onBlur={flushNote}
           />
+          {canLookUp && (
+            <button type="button" className="chip note-lookup" disabled={lookingUp} onClick={lookUpGame}>
+              {lookingUp ? 'Looking up…' : 'Look up game length'}
+            </button>
+          )}
           <div className="note-status" aria-live="polite">
             {noteState === 'saving' ? 'Saving…' : noteState === 'saved' ? 'Saved' : ''}
           </div>

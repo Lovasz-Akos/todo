@@ -47,6 +47,7 @@ function toList(r: Row): List {
     position: r.position,
     showCompleted: !!r.show_completed,
     sortBy: r.sort_by,
+    gameLookup: !!r.game_lookup,
     openCount: r.open_count ?? 0,
   };
 }
@@ -87,8 +88,10 @@ function cleanDate(value: unknown): string | null {
 
 export class Repo {
   private readonly db: Db;
-  constructor(db: Db) {
+  private readonly gameLookupAvailable: boolean;
+  constructor(db: Db, gameLookupAvailable: boolean) {
     this.db = db;
+    this.gameLookupAvailable = gameLookupAvailable;
   }
 
   private one(sql: string, ...params: any[]): Row | undefined {
@@ -166,7 +169,7 @@ export class Repo {
       userId,
       userId,
     )!;
-    return { groups, lists, myDayCount: n };
+    return { groups, lists, myDayCount: n, gameLookupAvailable: this.gameLookupAvailable };
   }
 
   myDayTasks(userId: number, today: string): Task[] {
@@ -278,7 +281,7 @@ export class Repo {
   updateList(
     userId: number,
     listId: number,
-    body: { name?: unknown; groupId?: unknown; showCompleted?: unknown; sortBy?: unknown },
+    body: { name?: unknown; groupId?: unknown; showCompleted?: unknown; sortBy?: unknown; gameLookup?: unknown },
   ): List {
     const list = this.requireList(userId, listId);
     if (body.name !== undefined) this.run('UPDATE lists SET name = ? WHERE id = ?', cleanTitle(body.name), listId);
@@ -294,6 +297,8 @@ export class Repo {
       if (!SORTS.includes(body.sortBy as SortBy)) throw new HttpError(400, 'Unknown sort');
       this.run('UPDATE lists SET sort_by = ? WHERE id = ?', body.sortBy as string, listId);
     }
+    if (body.gameLookup !== undefined)
+      this.run('UPDATE lists SET game_lookup = ? WHERE id = ?', body.gameLookup ? 1 : 0, listId);
     return this.getState(userId, null).lists.find((l) => l.id === listId)!;
   }
 
@@ -419,6 +424,12 @@ export class Repo {
       set('updated_at', now());
       this.run(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`, ...params, taskId);
     }
+    return this.getTask(userId, taskId);
+  }
+
+  fillEmptyNote(userId: number, taskId: number, note: string): TaskDetail {
+    this.requireTask(userId, taskId);
+    this.run("UPDATE tasks SET note = ?, updated_at = ? WHERE id = ? AND trim(note) = ''", note, now(), taskId);
     return this.getTask(userId, taskId);
   }
 

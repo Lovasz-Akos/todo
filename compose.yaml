@@ -6,6 +6,10 @@ services:
     restart: unless-stopped
     ports:
       - "${TODO_PORT:-8080}:8080"
+    environment:
+      # Optional: a Twitch developer app's ID and secret turn on game length lookups.
+      IGDB_CLIENT_ID: "${IGDB_CLIENT_ID:-}"
+      IGDB_CLIENT_SECRET: "${IGDB_CLIENT_SECRET:-}"
     volumes:
       - todo-data:/data
 

@@ -11,6 +11,10 @@ services:
     restart: unless-stopped
     ports:
       - "${TODO_PORT:-8080}:8080"
+    environment:
+      # Optional: a Twitch developer app's ID and secret turn on game length lookups.
+      IGDB_CLIENT_ID: "${IGDB_CLIENT_ID:-}"
+      IGDB_CLIENT_SECRET: "${IGDB_CLIENT_SECRET:-}"
     volumes:
       - todo-data:/data
 
@@ -25,6 +29,13 @@ volumes:
 3. To update, press **Update**. It pulls the latest image, and your data stays in the `todo-data` volume.
 
 There are no user accounts yet, so keep it behind a VPN or your LAN.
+
+### Game length lookup (optional)
+
+For a backlog list: turn on **Look up game length** in its `⋯` menu, and each game you add gets its main story length from [IGDB](https://www.igdb.com) in the note. This sends the game's title to IGDB.
+
+1. With two-factor authentication on, register an app in the [Twitch developer console](https://dev.twitch.tv/console): redirect URL `https://localhost` (it is never used), client type **Confidential**.
+2. Put its ID and secret in the stack's `.env` in Dockge as `IGDB_CLIENT_ID` and `IGDB_CLIENT_SECRET`, then redeploy.
 
 ## Install as an app
 

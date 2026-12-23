@@ -9,6 +9,7 @@ interface Props {
   title: string;
   subtitle?: string;
   list: List | null;
+  gameLookupAvailable: boolean;
   groups: Group[];
   tasks: Task[] | null;
   sortBy: SortBy | 'myday';
@@ -29,7 +30,7 @@ interface Props {
   onToggle: (task: Task, origin: DOMRect) => void;
   onStar: (task: Task) => void;
   onQuickAdd: (title: string) => void;
-  onUpdateList: (patch: Partial<{ name: string; groupId: number | null; showCompleted: boolean; sortBy: SortBy }>) => void;
+  onUpdateList: (patch: Partial<{ name: string; groupId: number | null; showCompleted: boolean; sortBy: SortBy; gameLookup: boolean }>) => void;
   onDeleteList: () => void;
   onToggleCompleted: () => void;
   onClearCompleted: (() => void) | null;
@@ -178,6 +179,21 @@ export function TaskListView(props: Props) {
                   <span className="menu-mark" />
                   {list.showCompleted ? 'Hide completed tasks' : 'Show completed tasks'}
                 </button>
+                {props.gameLookupAvailable && (
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={list.gameLookup}
+                    className="menu-item"
+                    onClick={() => {
+                      props.onUpdateList({ gameLookup: !list.gameLookup });
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <span className="menu-mark">{list.gameLookup ? '●' : ''}</span>
+                    Look up game length
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"
